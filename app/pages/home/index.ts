@@ -1,4 +1,4 @@
-import { Request, Response, getAppUrl, sql } from "@elements/app";
+import { Request, Response, getAppUrl, db } from "@elements/app";
 import { personForPage } from "#app/shared/services/auth";
 import { balancesFor, requestsFor, requestEvents } from "#app/shared/services/timeoff";
 import html from "./template";
@@ -9,7 +9,7 @@ export default function route(req: Request, res: Response) {
     return;
   }
 
-  let manager = sql<{ name: string }>(`select name from users where id = ${person.managerId}`).first();
+  let manager = db.query<{ name: string }>`select name from users where id = ${person.managerId}`.first();
 
   // listen before reading, so a change landing in between still arrives
   let listener = requestEvents.listen({ filter: (e) => e.userId === person.id });

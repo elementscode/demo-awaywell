@@ -1,4 +1,4 @@
-import { sql, session, AuthError, ForbiddenError, redirect } from "@elements/app";
+import { session, AuthError, ForbiddenError, redirect, db } from "@elements/app";
 
 export type Role = "employee" | "manager";
 
@@ -22,11 +22,11 @@ export interface DemoLogin {
 export const DEMO_PASSWORD = "awaywell";
 
 export function findPerson(id: string): Person | undefined {
-  return sql<Person>(`
+  return db.query<Person>`
     select id, email, name, role, managerId, feedToken
       from users
      where id = ${id}
-  `).first();
+  `.first();
 }
 
 export function currentPersonOrThrow(): Person {
@@ -79,13 +79,13 @@ export function homeFor(role: Role): string {
 }
 
 export function demoLogins(): DemoLogin[] {
-  return sql<DemoLogin>(`
+  return db.query<DemoLogin>`
     select u.id, u.email, u.name, u.role, coalesce(m.name, u.name) as team
       from users u
       left join users m on m.id = u.managerId
      where u.email like '%@awaywell.test'
      order by coalesce(m.name, u.name), u.role desc, u.name
-  `).all();
+  `.all();
 }
 
 /** @rpc */
@@ -96,12 +96,12 @@ export function signin(email: string, password: string): string {
     throw new AuthError("enter your email and password");
   }
 
-  let user = sql<{ id: string; name: string; role: Role }>(`
+  let user = db.query<{ id: string; name: string; role: Role }>`
     select id, name, role
       from users
      where email = ${address}
        and passwordHash = crypt(${password}, passwordHash)
-  `).first();
+  `.first();
 
   if (!user) {
     throw new AuthError("invalid email or password");

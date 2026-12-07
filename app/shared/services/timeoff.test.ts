@@ -1,4 +1,4 @@
-import { test, equal, assert, errorf, sql, ValidationError, ForbiddenError, NotFoundError } from "@elements/app";
+import { test, equal, assert, errorf, ValidationError, ForbiddenError, NotFoundError, db } from "@elements/app";
 import { makeTeam, signInAs } from "#app/shared/testing/fixtures";
 import { submitRequest, cancelRequest, decideRequest, balancesFor, teamMonth, pendingFor } from "#app/shared/services/timeoff";
 
@@ -38,7 +38,7 @@ test("time off", async () => {
     signInAs(team.employeeId);
 
     let r = submitRequest({ type: "sick", startDate: "2026-10-05", endDate: "2026-10-05", note: "" });
-    let jobs = sql<{ n: number }>(`select count(*)::int as n from elements.jobs where fields->>'requestId' = ${r.id}`).firstOrThrow();
+    let jobs = db.query<{ n: number }>`select count(*)::int as n from elements.jobs where fields->>'requestId' = ${r.id}`.firstOrThrow();
     equal(jobs.n, 1);
   });
 
@@ -111,9 +111,9 @@ test("time off", async () => {
   test("a manager cannot decide another team's request, and an employee cannot decide at all", async () => {
     let team = makeTeam();
     let email = `x.${crypto.randomUUID().slice(0, 8)}@test.dev`;
-    let outsider = sql<{ id: string }>(`
+    let outsider = db.query<{ id: string }>`
       insert into users (email, name, passwordHash, role) values (${email}, 'Xan', 'x', 'manager') returning id
-    `).firstOrThrow().id;
+    `.firstOrThrow().id;
 
     signInAs(team.employeeId);
     let r = submitRequest({ type: "vacation", startDate: "2026-10-05", endDate: "2026-10-06", note: "" });

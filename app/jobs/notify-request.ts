@@ -1,4 +1,4 @@
-import { Job, email, sql } from "@elements/app";
+import { Job, email, db } from "@elements/app";
 import RequestSubmittedEmail from "#app/emails/request-submitted";
 import RequestDecidedEmail from "#app/emails/request-decided";
 import { formatRange } from "#app/shared/format";
@@ -33,7 +33,7 @@ export class NotifyRequestJob extends Job<NotifyRequestJobFields> {
   static maxAttempts = 5;
 
   run() {
-    let r = sql<RequestMail>(`
+    let r = db.query<RequestMail>`
       select r.type, r.startDate::text as startDate, r.endDate::text as endDate,
              r.days::float8 as days, r.note, r.status, r.decisionComment,
              e.name as employeeName, e.email as employeeEmail,
@@ -42,7 +42,7 @@ export class NotifyRequestJob extends Job<NotifyRequestJobFields> {
         join users e on e.id = r.userId
         join users m on m.id = r.managerId
        where r.id = ${this.fields.requestId}
-    `).first();
+    `.first();
 
     if (!r) {
       return;

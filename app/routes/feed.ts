@@ -1,4 +1,4 @@
-import { Request, Response, sql, NotFoundError } from "@elements/app";
+import { Request, Response, NotFoundError, db } from "@elements/app";
 
 interface FeedOwner {
   id: string;
@@ -27,12 +27,12 @@ const LABELS = { vacation: "Vacation", sick: "Sick", personal: "Personal" };
 export default function feed(req: Request, res: Response) {
   let token = String(req.params.token ?? "");
 
-  let owner = sql<FeedOwner>(`select id, name, role from users where feedToken = ${token}`).first();
+  let owner = db.query<FeedOwner>`select id, name, role from users where feedToken = ${token}`.first();
   if (!owner) {
     throw new NotFoundError("no such calendar");
   }
 
-  let events = sql<FeedEvent>(`
+  let events = db.query<FeedEvent>`
     select r.id, u.name as userName, r.type,
            r.startDate::text as startDate, r.endDate::text as endDate,
            r.note, r.decidedAt, r.updatedAt
@@ -42,7 +42,7 @@ export default function feed(req: Request, res: Response) {
        and (r.userId = ${owner.id} or r.managerId = ${owner.id})
        and r.endDate >= current_date - interval '1 year'
      order by r.startDate
-  `).all();
+  `.all();
 
   res.setHeader("Content-Type", "text/calendar; charset=utf-8");
   res.setHeader("Content-Disposition", `inline; filename="awaywell.ics"`);

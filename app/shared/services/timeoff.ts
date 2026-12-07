@@ -1,4 +1,4 @@
-import { sql, tx, Channel, ForbiddenError, NotFoundError, ValidationError } from "@elements/app";
+import { sql, Channel, ForbiddenError, NotFoundError, ValidationError, db } from "@elements/app";
 import { currentPersonOrThrow, currentManagerOrThrow } from "#app/shared/services/auth";
 import { NotifyRequestJob } from "#app/jobs/notify-request";
 
@@ -61,14 +61,14 @@ export interface RequestEvent {
 
 export const requestEvents = new Channel<RequestEvent>("requestEvents");
 
-const REQUEST_COLUMNS = sql.raw(`
+const REQUEST_COLUMNS = sql`
   r.id, r.createdAt, r.userId, u.name as userName, r.managerId, r.type,
   r.startDate::text as startDate, r.endDate::text as endDate, r.days::float8 as days,
   r.note, r.status, r.decisionComment, r.decidedAt
-`);
+`;
 
 export function balancesFor(userId: string): Balance[] {
-  return sql<Balance>(`
+  return db.query<Balance>`
     select b.id,
            b.type,
            b.allowanceDays::float8 as allowanceDays,
@@ -80,21 +80,21 @@ export function balancesFor(userId: string): Balance[] {
      where b.userId = ${userId}
      group by b.id
      order by array_position(array['vacation', 'sick', 'personal']::timeOffType[], b.type)
-  `).all();
+  `.all();
 }
 
 export function requestsFor(userId: string): TimeOffRequest[] {
-  return sql<TimeOffRequest>(`
+  return db.query<TimeOffRequest>`
     select ${REQUEST_COLUMNS}
       from requests r
       join users u on u.id = r.userId
      where r.userId = ${userId}
      order by r.startDate desc
-  `).all();
+  `.all();
 }
 
 export function pendingFor(managerId: string): PendingRequest[] {
-  return sql<PendingRequest>(`
+  return db.query<PendingRequest>`
     select ${REQUEST_COLUMNS},
            (select b.allowanceDays - coalesce(sum(x.days), 0)
               from balances b
@@ -106,11 +106,11 @@ export function pendingFor(managerId: string): PendingRequest[] {
      where r.managerId = ${managerId}
        and r.status = 'pending'
      order by r.startDate, r.createdAt
-  `).all();
+  `.all();
 }
 
 export function recentDecisionsFor(managerId: string): TimeOffRequest[] {
-  return sql<TimeOffRequest>(`
+  return db.query<TimeOffRequest>`
     select ${REQUEST_COLUMNS}
       from requests r
       join users u on u.id = r.userId
@@ -118,12 +118,12 @@ export function recentDecisionsFor(managerId: string): TimeOffRequest[] {
        and r.status in ('approved', 'denied')
      order by r.decidedAt desc nulls last
      limit 8
-  `).all();
+  `.all();
 }
 
 /** Approved and pending time off for a manager's team from today on. */
 export function teamUpcoming(managerId: string): TimeOffRequest[] {
-  return sql<TimeOffRequest>(`
+  return db.query<TimeOffRequest>`
     select ${REQUEST_COLUMNS}
       from requests r
       join users u on u.id = r.userId
@@ -131,14 +131,14 @@ export function teamUpcoming(managerId: string): TimeOffRequest[] {
        and r.status in ('approved', 'pending')
        and r.endDate >= current_date
      order by r.startDate, u.name
-  `).all();
+  `.all();
 }
 
 /** Approved and pending time off for a manager's team overlapping one month. */
 export function teamMonth(managerId: string, month: string): TimeOffRequest[] {
   let first = monthStart(month);
 
-  return sql<TimeOffRequest>(`
+  return db.query<TimeOffRequest>`
     select ${REQUEST_COLUMNS}
       from requests r
       join users u on u.id = r.userId
@@ -147,7 +147,7 @@ export function teamMonth(managerId: string, month: string): TimeOffRequest[] {
        and r.startDate < (${first}::date + interval '1 month')
        and r.endDate >= ${first}::date
      order by r.startDate, u.name
-  `).all();
+  `.all();
 }
 
 export function monthStart(month: string): string {
@@ -195,20 +195,20 @@ export function submitRequest(form: RequestForm): TimeOffRequest {
 
   let note = form.note.trim().slice(0, 500);
 
-  let request = tx(() => {
-    let days = sql<{ n: number }>(`select workingDays(${form.startDate}::date, ${form.endDate}::date) as n`).firstOrThrow().n;
+  let request = db.tx(() => {
+    let days = db.query<{ n: number }>`select workingDays(${form.startDate}::date, ${form.endDate}::date) as n`.firstOrThrow().n;
     if (days === 0) {
       throw new ValidationError({ endDate: ["those dates are all weekend"] });
     }
 
-    let overlap = sql(`
+    let overlap = db.query`
       select 1
         from requests
        where userId = ${me.id}
          and status in ('pending', 'approved')
          and startDate <= ${form.endDate}::date
          and endDate >= ${form.startDate}::date
-    `).first();
+    `.first();
 
     if (overlap) {
       throw new ValidationError({ startDate: ["you already have time off in those dates"] });
@@ -222,11 +222,11 @@ export function submitRequest(form: RequestForm): TimeOffRequest {
       });
     }
 
-    let row = sql<{ id: string }>(`
+    let row = db.query<{ id: string }>`
       insert into requests (userId, managerId, type, startDate, endDate, days, note)
            values (${me.id}, ${me.managerId}, ${form.type}, ${form.startDate}, ${form.endDate}, ${days}, ${note})
         returning id
-    `).firstOrThrow("insert returned no row");
+    `.firstOrThrow("insert returned no row");
 
     new NotifyRequestJob({ requestId: row.id, event: "submitted" }).schedule();
 
@@ -242,14 +242,14 @@ export function submitRequest(form: RequestForm): TimeOffRequest {
 export function cancelRequest(id: string): TimeOffRequest {
   let me = currentPersonOrThrow();
 
-  let row = sql<{ id: string; userId: string; managerId: string }>(`
+  let row = db.query<{ id: string; userId: string; managerId: string }>`
     update requests
        set status = 'cancelled'
      where id = ${id}
        and userId = ${me.id}
        and status = 'pending'
  returning id, userId, managerId
-  `).first();
+  `.first();
 
   if (!row) {
     throw new ValidationError("only your own pending requests can be cancelled");
@@ -273,8 +273,8 @@ export function decideRequest(id: string, decision: "approved" | "denied", comme
     throw new ValidationError("say why when you deny a request");
   }
 
-  let row = tx(() => {
-    let updated = sql<{ id: string; userId: string; managerId: string }>(`
+  let row = db.tx(() => {
+    let updated = db.query<{ id: string; userId: string; managerId: string }>`
       update requests
          set status = ${decision},
              decisionComment = ${text},
@@ -283,10 +283,10 @@ export function decideRequest(id: string, decision: "approved" | "denied", comme
          and managerId = ${me.id}
          and status = 'pending'
    returning id, userId, managerId
-    `).first();
+    `.first();
 
     if (!updated) {
-      let exists = sql(`select 1 from requests where id = ${id} and managerId = ${me.id}`).first();
+      let exists = db.query`select 1 from requests where id = ${id} and managerId = ${me.id}`.first();
       throw exists
         ? new ValidationError("that request has already been decided or cancelled")
         : new NotFoundError("request not found");
@@ -303,12 +303,12 @@ export function decideRequest(id: string, decision: "approved" | "denied", comme
 }
 
 export function findRequest(id: string): TimeOffRequest {
-  return sql<TimeOffRequest>(`
+  return db.query<TimeOffRequest>`
     select ${REQUEST_COLUMNS}
       from requests r
       join users u on u.id = r.userId
      where r.id = ${id}
-  `).firstOrThrow("request not found");
+  `.firstOrThrow("request not found");
 }
 
 /** @rpc */
