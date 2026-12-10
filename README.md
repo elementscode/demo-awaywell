@@ -1,12 +1,10 @@
 ![Time off requests, approvals and balances, built by Claude Code on Elements: the team calendar for October, with vacation, sick and personal days in different colors and pending requests striped.](https://elements.dev/demos/01a0f3a8-3881-7fd5-9f2e-8272c870a636/poster?v=2a795814a221)
 
-# Time off requests, approvals and balances, built by Claude Code on Elements
+# Build your own time off tracker
 
-> Awaywell is a full-stack app built with Claude Code on Elements.
+This repo is a finished time off tracker, built by Claude Code on Elements. One command runs your own copy. Use the app as it is, or ask Claude Code for the changes you want.
 
-Request time off, approve it with a comment, track balances by type, and see who is out on a live team calendar with .ics feeds.
-
-Use this demo as inspiration, or as the starting point for your own app. Your agent creates a new app with this one as the scaffold, and you prompt it to add whatever features you want. The [demo page](https://elements.dev/demos/01a0f3a8-3881-7fd5-9f2e-8272c870a636) has the prompt that built this app.
+Request time off, approve it with a comment, track balances by type, and see who is out on a live team calendar with .ics feeds. The [demo page](https://elements.dev/demos/01a0f3a8-3881-7fd5-9f2e-8272c870a636) has the prompt that built this app. The source is MIT licensed.
 
 ## Run it on your machine
 
